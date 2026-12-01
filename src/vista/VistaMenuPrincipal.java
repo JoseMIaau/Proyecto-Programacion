@@ -89,6 +89,10 @@ public class VistaMenuPrincipal extends JPanel {
         });
 
         header.add(search, BorderLayout.CENTER);
+        //PEDILO
+        JButton btnPedidos = EstilosUI.iconButton("📦");
+        btnPedidos.setToolTipText("Mis Pedidos");
+        btnPedidos.addActionListener(e -> frame.mostrarVista("PEDIDOS"));
         //lista deseados
         JButton btnDeseos = EstilosUI.iconButton("❤️");
         btnDeseos.addActionListener(e -> frame.mostrarVista("DESEOS"));
@@ -99,6 +103,7 @@ public class VistaMenuPrincipal extends JPanel {
 
         JPanel contenedor = new JPanel(new FlowLayout(FlowLayout.CENTER, 5, 0));
         contenedor.setOpaque(false);
+        contenedor.add(btnPedidos);
         contenedor.add(btnDeseos);
         contenedor.add(carro);
         header.add(contenedor, BorderLayout.EAST);

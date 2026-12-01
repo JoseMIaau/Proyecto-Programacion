@@ -13,6 +13,7 @@ public class BaseFrameCliente extends JFrame {
     private VistaCarrito vistaCarrito;
     private VistaListaDeseados vistaListaDeseados;
     private VistaChatIA vistaChatIA;
+    private VistaPedidosCliente vistaPedidosCliente;
 
     public BaseFrameCliente() {
         super("SuperCuricó - Tienda Online");
@@ -26,12 +27,14 @@ public class BaseFrameCliente extends JFrame {
         vistaCarrito = new VistaCarrito(this);
         vistaListaDeseados = new VistaListaDeseados(this);
         vistaChatIA = new VistaChatIA(this);
+        vistaPedidosCliente = new VistaPedidosCliente(this);
 
         root.add(vistaMenuPrincipal, "INICIO");
         root.add(vistaProductos, "PRODUCTOS");
         root.add(vistaCarrito, "CARRO");
         root.add(vistaListaDeseados, "DESEOS");
         root.add(vistaChatIA, "CHAT_IA");
+        root.add(vistaPedidosCliente, "PEDIDOS");
 
         setContentPane(root);
         cardLayout.show(root, "INICIO");
@@ -44,6 +47,8 @@ public class BaseFrameCliente extends JFrame {
             vistaCarrito.actualizarCarrito();
         } else if ("DESEOS".equals(vista)) {
             vistaListaDeseados.actualizarVista();
+        } else if ("PEDIDOS".equals(vista)){
+            vistaPedidosCliente.actualizarVista();
         }
         cardLayout.show(root, vista);
     }
@@ -77,5 +82,9 @@ public class BaseFrameCliente extends JFrame {
 
     public VistaChatIA getVistaChatIA() {
         return vistaChatIA;
+    }
+
+    public VistaPedidosCliente getVistaPedidosCliente() {
+        return vistaPedidosCliente;
     }
 }

@@ -199,6 +199,11 @@ public class VistaProductos extends JPanel {
         header.add(centro, BorderLayout.CENTER);
 
         // Carrito y deseados
+        JButton btnPedidos = EstilosUI.iconButton("📦");
+        btnPedidos.setToolTipText("Mis Pedidos");
+        btnPedidos.addActionListener(e -> frame.mostrarVista("PEDIDOS"));
+
+
         JButton btnDeseos = EstilosUI.iconButton("❤️");
         btnDeseos.setToolTipText("Lista de Deseados");
         btnDeseos.addActionListener(e -> frame.mostrarVista("DESEOS"));
@@ -209,6 +214,7 @@ public class VistaProductos extends JPanel {
 
         JPanel panelDerecho = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         panelDerecho.setOpaque(false);
+        panelDerecho.add(btnPedidos);
         panelDerecho.add(btnDeseos);
         panelDerecho.add(cart);
 
@@ -244,7 +250,14 @@ public class VistaProductos extends JPanel {
         nameLabel.setFont(EstilosUI.FONT_BOLD);
         nameLabel.setAlignmentX(Component.CENTER_ALIGNMENT);
 
-        JLabel priceLabel = new JLabel("$" + (int) prod.getPrecio());
+        JLabel priceLabel;
+        if (prod.isEnOferta()) {
+            priceLabel = new JLabel("<html><span style='color:gray;text-decoration:line-through;'>$"
+                    + (int) prod.getPrecioBase() + "</span> <b style='color:#C62828;'>OFERTA $"
+                    + (int) prod.getPrecio() + "</b></html>");
+        } else {
+            priceLabel = new JLabel("$" + (int) prod.getPrecio());
+        }
         priceLabel.setFont(EstilosUI.FONT_NORMAL);
         priceLabel.setAlignmentX(Component.CENTER_ALIGNMENT);
 
@@ -379,6 +392,7 @@ public class VistaProductos extends JPanel {
                 }
                 if (Inventario.getInstancia().agregarAlCarrito(prod, cant)) {
                     cl.enviarDatos(prod.getId(), "AGREGAR:" + cant);
+                    frame.getVistaCarrito().reiniciarCuentaRegresiva();
                     JOptionPane.showMessageDialog(dialog, "¡" + prod.getNombre() + " agregado al carrito!");
                     dialog.dispose();
                     refrescarVistaActual();

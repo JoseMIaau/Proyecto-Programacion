@@ -3,6 +3,7 @@ import red.Cliente;
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
+
 public class MainCliente {
     public static void main(String[] args) {
         SwingUtilities.invokeLater(() -> {
@@ -10,7 +11,6 @@ public class MainCliente {
                 UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
             } catch (Exception ignored) {}
 
-            // Pregunta la ip al iniciar el programa,
             String ipServidor = JOptionPane.showInputDialog(
                     null,
                     "Ingrese la IP del Servidor Administrador (Ej: 192.168.1.100):",
@@ -18,7 +18,6 @@ public class MainCliente {
                     JOptionPane.QUESTION_MESSAGE
             );
 
-            // Si el usuario cancela o deja vacío, cerramos o usamos localhost
             if (ipServidor == null || ipServidor.trim().isEmpty()) {
                 ipServidor = "localhost";
             }
@@ -33,6 +32,9 @@ public class MainCliente {
                 frame.getVistaCarrito().actualizarCarrito();
                 frame.getVistaListaDeseados().actualizarVista();
             });
+            cliente.setAlCambiarEstadoPedido((numPedido, estado) -> frame.getVistaPedidosCliente().actualizarVista());
+            cliente.setAlCambiarTiempoReserva(ms -> frame.getVistaCarrito().reiniciarCuentaRegresiva());
+
             cliente.setAlCambiarConexion(estado -> {
                 if (!"conectado".equals(estado)) {
                     JOptionPane.showMessageDialog(frame,

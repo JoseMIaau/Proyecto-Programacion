@@ -24,6 +24,9 @@ public class VistaCarrito extends JPanel {
     private final JPanel leftPanel;
     private final JPanel rightPanel;
     private final JLabel totalLabel;
+    private final JLabel lblCuentaRegresiva;
+    private long segundosRestantes = 0;
+    private final Timer timerCuentaRegresiva;
 
     public VistaCarrito(BaseFrameCliente frame) {
         this.frame = frame;
@@ -51,14 +54,20 @@ public class VistaCarrito extends JPanel {
         totalLabel.setFont(new Font("SansSerif", Font.BOLD, 22));
         totalLabel.setAlignmentX(Component.CENTER_ALIGNMENT);
 
+        lblCuentaRegresiva = new JLabel("Reserva: sin productos activos");
+        lblCuentaRegresiva.setFont(new Font("SansSerif", Font.BOLD, 13));
+        lblCuentaRegresiva.setForeground(Color.GRAY);
+        lblCuentaRegresiva.setAlignmentX(Component.CENTER_ALIGNMENT);
+
+        timerCuentaRegresiva = new Timer(1000, e -> actualizarTickReserva());
+        timerCuentaRegresiva.start();
+
         content.add(scrollLeft);
         content.add(rightPanel);
         add(content, BorderLayout.CENTER);
 
         actualizarCarrito();
     }
-
-    // --- LOGICA DEL CARRITO ---
 
     public void actualizarCarrito() {
         leftPanel.removeAll();
@@ -116,13 +125,15 @@ public class VistaCarrito extends JPanel {
 
         totalLabel.setText("Total: $" + (int) total);
         rightPanel.add(totalLabel);
+        rightPanel.add(Box.createVerticalStrut(10));
+        rightPanel.add(lblCuentaRegresiva);
         rightPanel.add(Box.createVerticalStrut(25));
 
         JButton btnPagar = EstilosUI.roundedButton("PAGAR", EstilosUI.VERDE_CLARO, EstilosUI.VERDE);
         btnPagar.setAlignmentX(Component.CENTER_ALIGNMENT);
         btnPagar.setMaximumSize(new Dimension(160, 44));
         btnPagar.addActionListener(e -> {
-            if (items.isEmpty()) { 
+            if (items.isEmpty()) {
                 JOptionPane.showMessageDialog(this, "Debe agregar productos antes de pagar", "Carro Vacío", JOptionPane.WARNING_MESSAGE);
             } else {
                 showCheckoutDialog();
@@ -133,8 +144,6 @@ public class VistaCarrito extends JPanel {
         this.revalidate();
         this.repaint();
     }
-
-    // --- CONSTRUCCION UI ---
 
     private JPanel createCartHeader() {
         JPanel header = new JPanel(new BorderLayout());
@@ -195,12 +204,12 @@ public class VistaCarrito extends JPanel {
         trash.setFocusPainted(false);
         trash.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 
-        // Listeners
         botonMenos.addActionListener(click -> {
             if (item.getCantidad() > 1) {
                 item.getProducto().setStock(item.getProducto().getStock() + 1);
                 item.setCantidad(item.getCantidad() - 1);
                 if (red.Cliente.getInstancia() != null) red.Cliente.getInstancia().enviarDatos(item.getProducto().getId(), "AGREGAR:-1");
+                reiniciarCuentaRegresiva();
                 actualizarCarrito();
             } else {
                 int confirmacion = JOptionPane.showConfirmDialog(
@@ -211,6 +220,7 @@ public class VistaCarrito extends JPanel {
                     double cant = item.getCantidad();
                     Inventario.getInstancia().eliminarDelCarrito(item.getProducto().getId());
                     if (red.Cliente.getInstancia() != null) red.Cliente.getInstancia().enviarDatos(item.getProducto().getId(), "AGREGAR:-" + cant);
+                    reiniciarCuentaRegresiva();
                     actualizarCarrito();
                 }
             }
@@ -221,6 +231,7 @@ public class VistaCarrito extends JPanel {
                 item.getProducto().setStock(item.getProducto().getStock() - 1);
                 item.setCantidad(item.getCantidad() + 1);
                 if (red.Cliente.getInstancia() != null) red.Cliente.getInstancia().enviarDatos(item.getProducto().getId(), "AGREGAR:1");
+                reiniciarCuentaRegresiva();
                 actualizarCarrito();
             } else {
                 JOptionPane.showMessageDialog(this, "No hay mas stock disponible de este producto.", "Stock insuficiente", JOptionPane.WARNING_MESSAGE);
@@ -231,6 +242,7 @@ public class VistaCarrito extends JPanel {
             double cant = item.getCantidad();
             Inventario.getInstancia().eliminarDelCarrito(item.getProducto().getId());
             if (red.Cliente.getInstancia() != null) red.Cliente.getInstancia().enviarDatos(item.getProducto().getId(), "AGREGAR:-" + cant);
+            reiniciarCuentaRegresiva();
             actualizarCarrito();
         });
 
@@ -272,7 +284,6 @@ public class VistaCarrito extends JPanel {
         body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
         body.setBorder(new EmptyBorder(20, 30, 20, 30));
 
-        // Datos del cliente
         JTextField txtNombre = new JTextField();
         JTextField txtRun = new JTextField();
 
@@ -288,7 +299,6 @@ public class VistaCarrito extends JPanel {
             }
         }
 
-        // Cupón de descuento
         JTextField txtCupon = new JTextField();
         Cupon[] cuponAplicado = new Cupon[1];
 
@@ -299,7 +309,6 @@ public class VistaCarrito extends JPanel {
         );
         btnAplicarCupon.setAlignmentX(Component.CENTER_ALIGNMENT);
 
-        // Despacho a domicilio
         String[] modalidades = {"Retiro en tienda", "Despacho a domicilio"};
         JComboBox<String> cmbModalidad = new JComboBox<>(modalidades);
 
@@ -314,7 +323,6 @@ public class VistaCarrito extends JPanel {
 
         JTextField txtTarjeta = new JTextField();
 
-        // Resumen
         JLabel lblSubtotal = new JLabel("Subtotal productos: $0");
         lblSubtotal.setFont(EstilosUI.FONT_NORMAL);
 
@@ -387,7 +395,6 @@ public class VistaCarrito extends JPanel {
             lblFechaEstimada.setText("Entrega estimada: " + fechaTexto);
         };
 
-        // Listeners
         btnAplicarCupon.addActionListener(e -> {
             String codigo = txtCupon.getText().trim();
             if (codigo.isEmpty()) {
@@ -496,7 +503,7 @@ public class VistaCarrito extends JPanel {
                 despachoElegido = new Despacho(dir, costoEnvio, tarifa.getDiasHabiles());
             }
 
-            boolean exito = inv.procesarCompra(run, nombre, cuponAplicado[0]);
+            boolean exito = inv.procesarCompra(run, nombre, cuponAplicado[0], despachoElegido);
 
             if (exito) {
                 String idCliente = inv.getIdClienteActual();
@@ -506,19 +513,36 @@ public class VistaCarrito extends JPanel {
                 if (ultimaCompra != null) {
                     if (red.Cliente.getInstancia() != null) {
                         red.Cliente.getInstancia().enviarDatos(0, "COMPRAR");
+                        if (pedido != null) {
+                            StringBuilder sbDet = new StringBuilder();
+                            for (modelo.DetalleCompra d : ultimaCompra.getDetalles()) {
+                                if (sbDet.length() > 0) sbDet.append(";");
+                                sbDet.append(d.getIdProducto()).append(",")
+                                        .append(d.getNombreProducto().replace("|", " ").replace(";", " ")).append(",")
+                                        .append(d.getCantidad()).append(",")
+                                        .append(d.getPrecioUnitario()).append(",")
+                                        .append(d.getSubtotal());
+                            }
+                            String payloadPedido = pedido.getNumeroPedido() + "|"
+                                    + ultimaCompra.getidCompra() + "|"
+                                    + ultimaCompra.getRunCliente() + "|"
+                                    + ultimaCompra.getNombreCliente() + "|"
+                                    + ultimaCompra.getFecha() + "|"
+                                    + ultimaCompra.getSubtotal() + "|"
+                                    + ultimaCompra.getIva() + "|"
+                                    + ultimaCompra.getTotal() + "|"
+                                    + ultimaCompra.getModalidadEntrega() + "|"
+                                    + ultimaCompra.getDireccionEntrega() + "|"
+                                    + ultimaCompra.getCostoEnvio() + "|"
+                                    + ultimaCompra.getCodigoCupon() + "|"
+                                    + ultimaCompra.getMontoDescuento() + "|"
+                                    + sbDet;
+                            red.Cliente.getInstancia().enviarDatos(0, red.Protocolo.PEDIDO_NUEVO + payloadPedido);
+                        }
                     }
 
-                    String textoComprobante = ultimaCompra.generarComprobante();
-                    if (cuponAplicado[0] != null) {
-                        textoComprobante += "\nCupón aplicado: " + cuponAplicado[0].getCodigo();
-                    }
-                    textoComprobante += "\n\n==== DATOS DE ENTREGA ====";
-                    textoComprobante += "\nModalidad: " + despachoElegido.getModalidadTexto();
-                    if (!despachoElegido.esRetiroEnTienda()) {
-                        textoComprobante += "\nDirección: " + despachoElegido.getDireccion().toString();
-                    }
-                    textoComprobante += "\nCosto envío: $" + (int) despachoElegido.getCostoEnvio();
-                    textoComprobante += "\nFecha estimada: " + despachoElegido.getFechaEstimada();
+                    String textoComprobante = ultimaCompra.generarComprobante()
+                            + "\nFecha estimada entrega: " + despachoElegido.getFechaEstimada();
 
                     if (pedido != null) {
                         textoComprobante += "\n\n==== SEGUIMIENTO DEL PEDIDO ===="
@@ -533,22 +557,50 @@ public class VistaCarrito extends JPanel {
                     areaComprobante.setCaretPosition(0);
 
                     JScrollPane scrollComprobante = new JScrollPane(areaComprobante);
-                    scrollComprobante.setPreferredSize(new Dimension(450, 380));
+                    scrollComprobante.setPreferredSize(new Dimension(450, 400));
 
                     JOptionPane.showMessageDialog(dialog, scrollComprobante, "Comprobante de compra", JOptionPane.INFORMATION_MESSAGE);
                 }
 
                 actualizarCarrito();
+                frame.getVistaPedidosCliente().actualizarVista();
                 dialog.dispose();
                 frame.mostrarVista("INICIO");
-            } else {
-                JOptionPane.showMessageDialog(dialog, "Error al procesar el pago. Por favor revise su carrito o el cupón.", "Error", JOptionPane.ERROR_MESSAGE);
             }
         });
 
         body.add(btnConfirmar);
-        dialog.add(new JScrollPane(body), BorderLayout.CENTER);
+        JScrollPane scrollDialog = new JScrollPane(body);
+        scrollDialog.setBorder(null);
+        dialog.add(scrollDialog, BorderLayout.CENTER);
         dialog.setVisible(true);
-                
+    }
+
+    public void reiniciarCuentaRegresiva() {
+        long ms = (red.Cliente.getInstancia() != null)
+                ? red.Cliente.getInstancia().getTiempoReservaMs()
+                : 15 * 60_000L;
+        segundosRestantes = Math.max(1, ms / 1000L);
+        actualizarEtiquetaReserva();
+    }
+
+    private void actualizarTickReserva() {
+        if (Inventario.getInstancia().getCarrito().isEmpty()) {
+            segundosRestantes = 0;
+            lblCuentaRegresiva.setText("Reserva: sin productos activos");
+            lblCuentaRegresiva.setForeground(Color.GRAY);
+            return;
+        }
+        if (segundosRestantes > 0) {
+            segundosRestantes--;
+            actualizarEtiquetaReserva();
+        }
+    }
+
+    private void actualizarEtiquetaReserva() {
+        long min = segundosRestantes / 60;
+        long seg = segundosRestantes % 60;
+        lblCuentaRegresiva.setText(String.format("⏱ Tiempo de reserva: %02d:%02d", min, seg));
+        lblCuentaRegresiva.setForeground(segundosRestantes <= 60 ? new Color(198, 40, 40) : EstilosUI.VERDE);
     }
 }

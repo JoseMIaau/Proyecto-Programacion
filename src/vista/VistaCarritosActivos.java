@@ -23,7 +23,39 @@ public class VistaCarritosActivos extends JPanel {
         JLabel titulo = new JLabel("Carritos Activos:");
         titulo.setFont(new Font("Arial", Font.BOLD, 22));
 
-        add(titulo, BorderLayout.NORTH);
+        JPanel panelNorte = new JPanel(new BorderLayout(10, 10));
+        panelNorte.setBorder(BorderFactory.createEmptyBorder(10, 15, 5, 15));
+        panelNorte.add(titulo, BorderLayout.WEST);
+
+        JPanel panelConfig = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        long minActuales = Math.max(1, servidor.getTiempoExpiracionMs() / 60_000L);
+        JTextField txtMinutos = new JTextField(String.valueOf(minActuales), 4);
+        JButton btnGuardarTiempo = new JButton("Guardar expiración");
+
+        btnGuardarTiempo.addActionListener(e -> {
+            try {
+                int mins = Integer.parseInt(txtMinutos.getText().trim());
+                if (mins <= 0) {
+                    JOptionPane.showMessageDialog(this, "Ingrese al menos 1 minuto.", "Aviso", JOptionPane.WARNING_MESSAGE);
+                    return;
+                }
+                long expMs = mins * 60_000L;
+                long avisoMs = Math.min(60_000L, expMs / 2);
+                servidor.configurarReserva(expMs, avisoMs);
+                JOptionPane.showMessageDialog(this,
+                        "Tiempo de expiración configurado en " + mins + " minuto(s).",
+                        "Configuración guardada", JOptionPane.INFORMATION_MESSAGE);
+            } catch (NumberFormatException ex) {
+                JOptionPane.showMessageDialog(this, "Ingrese un número entero válido.", "Error", JOptionPane.ERROR_MESSAGE);
+            }
+        });
+
+        panelConfig.add(new JLabel("Expiración carrito (min):"));
+        panelConfig.add(txtMinutos);
+        panelConfig.add(btnGuardarTiempo);
+        panelNorte.add(panelConfig, BorderLayout.EAST);
+
+        add(panelNorte, BorderLayout.NORTH);
 
         panelCarritos = new JPanel();
         panelCarritos.setLayout(

@@ -29,7 +29,7 @@ public class VistaAdmin extends JPanel {
     private JTable tablaProductos;
     private DefaultTableModel modeloTabla;
 
-    private JButton btnEliminar, btnAgregar, btnModificar, btnEstadisticas, btnVaciarInventario, btnHistorial, btnPedidos, btnCarritosActivos, btnTarifas, btnCupones;
+    private JButton btnEliminar, btnAgregar, btnModificar, btnEstadisticas, btnVaciarInventario, btnHistorial, btnPedidos, btnCarritosActivos, btnTarifas, btnCupones, btnOfertas;
 
     private red.Servidor servidor;
 
@@ -48,7 +48,7 @@ public class VistaAdmin extends JPanel {
     private void inicializarComponentes() {
         setLayout(new BorderLayout(5, 5));
 
-        String[] columnas = { "ID", "Nombre", "Precio", "Stock Total", "Stock Reservado", "Categoría" };
+        String[] columnas = { "ID", "Nombre", "Precio", "Stock Total", "Stock Reservado", "Categoría", "Clientes Esperando" };
         modeloTabla = new DefaultTableModel(columnas, 0) {
             @Override
             public boolean isCellEditable(int row, int column) {
@@ -59,7 +59,7 @@ public class VistaAdmin extends JPanel {
         tablaProductos = new JTable(modeloTabla);
 
         JPanel panelLateral = new JPanel();
-        panelLateral.setLayout(new GridLayout(10, 1, 10, 10));
+        panelLateral.setLayout(new GridLayout(11, 1, 10, 8));
         panelLateral.setBorder(BorderFactory.createEmptyBorder(20, 15, 20, 15));
 
         btnAgregar = new JButton("Agregar Producto");
@@ -72,6 +72,7 @@ public class VistaAdmin extends JPanel {
         btnCarritosActivos = new JButton("Carritos Activos");
         btnTarifas = new JButton("Configurar Envío");
         btnCupones = new JButton("Gestion de cupones");
+        btnOfertas = new JButton("Ofertas Temporales");
         panelLateral.add(btnAgregar);
         panelLateral.add(btnModificar);
         panelLateral.add(btnEliminar);
@@ -82,6 +83,7 @@ public class VistaAdmin extends JPanel {
         panelLateral.add(btnCarritosActivos);
         panelLateral.add(btnTarifas);
         panelLateral.add(btnCupones);
+        panelLateral.add(btnOfertas);
 
 
     JSplitPane division = new JSplitPane(
@@ -99,7 +101,7 @@ public class VistaAdmin extends JPanel {
         // Listeners de botones
         btnAgregar.addActionListener(e -> frame.mostrarVista("AGREGAR"));
         btnModificar.addActionListener(e -> frame.mostrarVista("MODIFICAR"));
-        btnEliminar.addActionListener(e -> eliminarProducto());
+        btnEliminar.addActionListener(e -> eliminarProducto());     
         btnVaciarInventario.addActionListener(e -> vaciarInventario());
         btnEstadisticas.addActionListener(e -> mostrarEstadisticas());
         btnHistorial.addActionListener(e -> { mostrarHistorialClientes(); });
@@ -114,6 +116,7 @@ public class VistaAdmin extends JPanel {
         });
         btnTarifas.addActionListener(e -> configurarTarifasEnvio());
         btnCupones.addActionListener(e -> mostrarGestionCupones());
+        btnOfertas.addActionListener(e -> mostrarGestionOfertas());
     }
 
     // --- ACCIONES DE TABLA E INVENTARIO ---
@@ -121,12 +124,13 @@ public class VistaAdmin extends JPanel {
     public void poblarTabla() {
         modeloTabla.setRowCount(0);
         for (Producto p : inventario.leerProductos()) {
-            modeloTabla.addRow(new Object[] {
-                    p.getId(), p.getNombre(), p.getPrecio(), p.getStock(), p.getReservado(), p.getCategoria()
+            int esperando = (servidor != null) ? servidor.contarClientesEsperando(p.getId()) : 0;
+            String textoEsperando = esperando > 0 ? esperando + " cliente(s) esperando" : "0";
+            modeloTabla.addRow(new Object[]{
+                    p.getId(), p.getNombre(), p.getPrecio(), p.getStock(), p.getReservado(), p.getCategoria(), textoEsperando
             });
         }
     }
-
     private void eliminarProducto() {
         int fila = tablaProductos.getSelectedRow();
         if (fila == -1) {
@@ -297,6 +301,9 @@ public class VistaAdmin extends JPanel {
                         fila,
                         3
                     );
+                    if (servidor != null) {
+                        servidor.notificarEstadoPedido(numeroPedido, pedido.getEstado().name());
+                    }
                 }
             }
 
@@ -309,6 +316,17 @@ public class VistaAdmin extends JPanel {
                         3
                     );
                     poblarTabla();
+                    Pedido pedidoCancelado = GestorPedidos.getInstancia().buscarPedido(numeroPedido);
+                    if (servidor != null && pedidoCancelado != null) {
+                        servidor.notificarEstadoPedido(numeroPedido, EstadoPedido.CANCELADO.name());
+                        for (DetalleCompra det : pedidoCancelado.getCompra().getDetalles()) {
+                            Producto prod = inventario.buscarProducto(det.getIdProducto());
+                            if (prod != null) {
+                                servidor.difundir(red.Protocolo.createJsonData(
+                                        prod.getId(), red.Protocolo.STOCK + prod.getStock()));
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -454,7 +472,15 @@ public class VistaAdmin extends JPanel {
                         .append(EstilosUI.formatearCLP(detalle.getSubtotal()))
                         .append("\n\n");
             }
-
+            if (!compra.getCodigoCupon().isEmpty() || compra.getMontoDescuento() > 0) {
+                historial.append("Cupón aplicado: ").append(compra.getCodigoCupon())
+                        .append(" (-").append(EstilosUI.formatearCLP(compra.getMontoDescuento())).append(")\n");
+            }
+            historial.append("Modalidad de entrega: ").append(compra.getModalidadEntrega()).append("\n");
+            if (!compra.getDireccionEntrega().isEmpty()) {
+                historial.append("Dirección: ").append(compra.getDireccionEntrega()).append("\n");
+            }
+            historial.append("Costo de envío: ").append(EstilosUI.formatearCLP(compra.getCostoEnvio())).append("\n");
             historial.append("Subtotal: ")
                     .append(EstilosUI.formatearCLP(compra.getSubtotal()))
                     .append("\n");
@@ -832,5 +858,97 @@ private void mostrarTablaCupones() {
     dialog.setVisible(true);
 }
 
+private void mostrarGestionOfertas() {
+        String[] modos = {"Oferta por Producto", "Oferta por Categoría (%)", "Quitar Oferta de Producto", "Quitar Ofertas de Categoría"};
+        JComboBox<String> cmbModo = new JComboBox<>(modos);
+        JTextField txtIdProducto = new JTextField();
+        JTextField txtValor = new JTextField();
+        JComboBox<Categorias> cmbCat = new JComboBox<>(Categorias.values());
+
+        JPanel panel = new JPanel(new GridLayout(4, 2, 8, 8));
+        panel.add(new JLabel("Acción:"));
+        panel.add(cmbModo);
+        panel.add(new JLabel("ID Producto (si aplica):"));
+        panel.add(txtIdProducto);
+        panel.add(new JLabel("Categoría (si aplica):"));
+        panel.add(cmbCat);
+        panel.add(new JLabel("Precio oferta ($) o Descuento (%):"));
+        panel.add(txtValor);
+
+        int res = JOptionPane.showConfirmDialog(this, panel, "Gestión de Ofertas Temporales",
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+        if (res != JOptionPane.OK_OPTION) return;
+
+        int modo = cmbModo.getSelectedIndex();
+        try {
+            if (modo == 0) {
+                int id = Integer.parseInt(txtIdProducto.getText().trim());
+                double precioOferta = Double.parseDouble(txtValor.getText().trim());
+                Producto p = inventario.buscarProducto(id);
+                if (p == null) {
+                    JOptionPane.showMessageDialog(this, "Producto no encontrado.", "Error", JOptionPane.ERROR_MESSAGE);
+                    return;
+                }
+                double anterior = p.getPrecio();
+                if (inventario.aplicarOfertaProducto(id, precioOferta)) {
+                    poblarTabla();
+                    if (servidor != null) {
+                        servidor.publicarCambioProducto(id, p.getNombre(), p.getStock(), p.getStock(), anterior, p.getPrecio());
+                    }
+                    JOptionPane.showMessageDialog(this, "Oferta aplicada a " + p.getNombre(), "Éxito", JOptionPane.INFORMATION_MESSAGE);
+                } else {
+                    JOptionPane.showMessageDialog(this, "El precio de oferta debe ser menor al precio base ($" + (int) p.getPrecioBase() + ").", "Error", JOptionPane.WARNING_MESSAGE);
+                }
+            } else if (modo == 1) {
+                Categorias cat = (Categorias) cmbCat.getSelectedItem();
+                double pct = Double.parseDouble(txtValor.getText().trim());
+                java.util.Map<Integer, Double> preciosAnteriores = new java.util.HashMap<>();
+                for (Producto p : inventario.filtrarPorCategoria(cat)) {
+                    preciosAnteriores.put(p.getId(), p.getPrecio());
+                }
+                int cant = inventario.aplicarOfertaCategoria(cat, pct);
+                if (cant > 0) {
+                    poblarTabla();
+                    if (servidor != null) {
+                        for (Producto p : inventario.filtrarPorCategoria(cat)) {
+                            double ant = preciosAnteriores.getOrDefault(p.getId(), p.getPrecio());
+                            servidor.publicarCambioProducto(p.getId(), p.getNombre(), p.getStock(), p.getStock(), ant, p.getPrecio());
+                        }
+                    }
+                    JOptionPane.showMessageDialog(this, "Oferta del " + (int) pct + "% aplicada a " + cant + " productos.", "Éxito", JOptionPane.INFORMATION_MESSAGE);
+                }
+            } else if (modo == 2) {
+                int id = Integer.parseInt(txtIdProducto.getText().trim());
+                Producto p = inventario.buscarProducto(id);
+                if (p != null) {
+                    double ant = p.getPrecio();
+                    if (inventario.quitarOfertaProducto(id)) {
+                        poblarTabla();
+                        if (servidor != null) {
+                            servidor.publicarCambioProducto(id, p.getNombre(), p.getStock(), p.getStock(), ant, p.getPrecio());
+                        }
+                        JOptionPane.showMessageDialog(this, "Oferta finalizada para " + p.getNombre(), "Éxito", JOptionPane.INFORMATION_MESSAGE);
+                    }
+                }
+            } else if (modo == 3) {
+                Categorias cat = (Categorias) cmbCat.getSelectedItem();
+                java.util.Map<Integer, Double> preciosAnteriores = new java.util.HashMap<>();
+                for (Producto p : inventario.filtrarPorCategoria(cat)) {
+                    preciosAnteriores.put(p.getId(), p.getPrecio());
+                }
+                int cant = inventario.quitarOfertasCategoria(cat);
+                poblarTabla();
+                if (servidor != null) {
+                    for (Producto p : inventario.filtrarPorCategoria(cat)) {
+                        double ant = preciosAnteriores.getOrDefault(p.getId(), p.getPrecio());
+                        servidor.publicarCambioProducto(p.getId(), p.getNombre(), p.getStock(), p.getStock(), ant, p.getPrecio());
+                    }
+                }
+                JOptionPane.showMessageDialog(this, "Se quitaron las ofertas de " + cant + " productos.", "Éxito", JOptionPane.INFORMATION_MESSAGE);
+            }
+        } catch (NumberFormatException ex) {
+            JOptionPane.showMessageDialog(this, "Ingrese valores numéricos válidos.", "Error", JOptionPane.ERROR_MESSAGE);
+        }
+    }
 
 }
