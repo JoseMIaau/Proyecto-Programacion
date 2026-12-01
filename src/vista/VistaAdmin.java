@@ -25,12 +25,8 @@ public class VistaAdmin extends JPanel {
 
     private final BaseFrameAdmin frame;
     private final Inventario inventario;
-
     private JTable tablaProductos;
     private DefaultTableModel modeloTabla;
-
-    private JButton btnEliminar, btnAgregar, btnModificar, btnEstadisticas, btnVaciarInventario, btnHistorial, btnPedidos, btnCarritosActivos, btnTarifas, btnCupones, btnOfertas;
-
     private red.Servidor servidor;
 
     public VistaAdmin(BaseFrameAdmin frame) {
@@ -62,21 +58,20 @@ public class VistaAdmin extends JPanel {
         panelLateral.setLayout(new GridLayout(11, 1, 10, 8));
         panelLateral.setBorder(BorderFactory.createEmptyBorder(20, 15, 20, 15));
 
-        btnAgregar = new JButton("Agregar Producto");
-        btnModificar = new JButton("Modificar Producto");
-        btnEliminar = new JButton("Eliminar Producto");
-        btnVaciarInventario = new JButton("Vaciar Inventario");
-        btnEstadisticas = new JButton("Estadísticas");
-        btnHistorial = new JButton("Gestion de Historial");
-        btnPedidos = new JButton("Gestionar Pedidos");
-        btnCarritosActivos = new JButton("Carritos Activos");
-        btnTarifas = new JButton("Configurar Envío");
-        btnCupones = new JButton("Gestion de cupones");
-        btnOfertas = new JButton("Ofertas Temporales");
+
+        JButton btnAgregar = EstilosUI.roundedButton("Agregar Producto", EstilosUI.VERDE, EstilosUI.VERDE_CLARO);
+        JButton btnModificar = EstilosUI.roundedButton("Modificar Producto", EstilosUI. VERDE, EstilosUI.VERDE_CLARO);
+        JButton btnEstadisticas = EstilosUI.roundedButton("Estadísticas", EstilosUI.VERDE_CLARO, EstilosUI.VERDE);
+        JButton btnHistorial = EstilosUI.roundedButton("Gestion de Historial", EstilosUI.VERDE_CLARO, EstilosUI.VERDE);
+        JButton btnPedidos = EstilosUI.roundedButton("Gestionar Pedidos", EstilosUI.VERDE_CLARO, EstilosUI.VERDE);
+        JButton btnCarritosActivos = EstilosUI.roundedButton("Carritos Activos", EstilosUI.VERDE_CLARO, EstilosUI.VERDE);
+        JButton btnTarifas = EstilosUI.roundedButton("Configurar Envío", EstilosUI.VERDE_CLARO, EstilosUI.VERDE);
+        JButton btnCupones = EstilosUI.roundedButton("Gestion de cupones", EstilosUI.AMARILLO, Color.BLACK);
+        JButton btnOfertas = EstilosUI.roundedButton("Ofertas Temporales", EstilosUI.AMARILLO, Color.BLACK);
+        JButton btnEliminar = EstilosUI.roundedButton("Eliminar Producto", EstilosUI.ROJO, Color.WHITE);
+        JButton btnVaciarInventario = EstilosUI.roundedButton("Vaciar Inventario", EstilosUI.ROJO, Color.WHITE);
         panelLateral.add(btnAgregar);
         panelLateral.add(btnModificar);
-        panelLateral.add(btnEliminar);
-        panelLateral.add(btnVaciarInventario);
         panelLateral.add(btnEstadisticas);
         panelLateral.add(btnHistorial);
         panelLateral.add(btnPedidos);
@@ -84,6 +79,8 @@ public class VistaAdmin extends JPanel {
         panelLateral.add(btnTarifas);
         panelLateral.add(btnCupones);
         panelLateral.add(btnOfertas);
+        panelLateral.add(btnEliminar);
+        panelLateral.add(btnVaciarInventario);
 
 
     JSplitPane division = new JSplitPane(

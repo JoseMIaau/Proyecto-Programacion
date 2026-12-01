@@ -11,6 +11,8 @@ public class EstilosUI {
     // Colores principales
     public static final Color VERDE = new Color(46, 103, 57);
     public static final Color VERDE_CLARO = new Color(166, 211, 160);
+    public static final Color ROJO = new Color(209, 47, 17);
+    public static final Color AMARILLO = new Color(237, 213, 157);
     public static final Color FONDO = Color.WHITE;
 
     // Fuentes utilizadas en títulos y textos
