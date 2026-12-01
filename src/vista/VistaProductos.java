@@ -108,15 +108,49 @@ public class VistaProductos extends JPanel {
     JLabel lblHasta = new JLabel("Hasta $");
     precioMin.setMaximumSize(new Dimension(150, 30));
     precioMax.setMaximumSize(new Dimension(150, 30));
-    JButton btnFiltrar = EstilosUI.roundedButton("Filtrar", EstilosUI.VERDE_CLARO, EstilosUI.VERDE);
+    JButton btnFiltrar = EstilosUI.roundedButton("Filtrar", EstilosUI.VERDE, EstilosUI.VERDE_CLARO);
     btnFiltrar.addActionListener(e -> filtrarPorPrecio());
+    JButton btnAbarrotes = EstilosUI.roundedButton("Abarrotes", EstilosUI.VERDE_CLARO, EstilosUI.VERDE); 
+    btnAbarrotes.addActionListener(e -> filtrarPorCategoria(Categorias.ABARROTES));
+    JButton btnLacteos = EstilosUI.roundedButton("Lácteos", EstilosUI.VERDE_CLARO, EstilosUI.VERDE);
+    btnLacteos.addActionListener(e -> filtrarPorCategoria(Categorias.LACTEOS));
+    JButton btnBebidas = EstilosUI.roundedButton("Bebidas", EstilosUI.VERDE_CLARO, EstilosUI.VERDE);
+    btnBebidas.addActionListener(e -> filtrarPorCategoria(Categorias.BEBIDAS));
+    JButton btnPanaderia = EstilosUI.roundedButton("Panadería", EstilosUI.VERDE_CLARO, EstilosUI.VERDE);
+    btnPanaderia.addActionListener(e -> filtrarPorCategoria(Categorias.PANADERIA));
+    JButton btnLimpieza = EstilosUI.roundedButton("Limpieza", EstilosUI.VERDE_CLARO, EstilosUI.VERDE);
+    btnLimpieza.addActionListener(e -> filtrarPorCategoria(Categorias.LIMPIEZA));
+    JButton btnCarniceria = EstilosUI.roundedButton("Carnicería", EstilosUI.VERDE_CLARO, EstilosUI.VERDE);
+    btnCarniceria.addActionListener(e -> filtrarPorCategoria(Categorias.CARNICERIA));
+    JButton btnFrutas_Y_Verduras = EstilosUI.roundedButton("Frutas y Verduras", EstilosUI.VERDE_CLARO, EstilosUI.VERDE);
+    btnFrutas_Y_Verduras.addActionListener(e -> filtrarPorCategoria(Categorias.FRUTAS_Y_VERDURAS));
+
+
     
     titulo.setAlignmentX(Component.LEFT_ALIGNMENT);
     lblDesde.setAlignmentX(Component.LEFT_ALIGNMENT);
     lblHasta.setAlignmentX(Component.LEFT_ALIGNMENT);
     precioMin.setAlignmentX(Component.LEFT_ALIGNMENT);
     precioMax.setAlignmentX(Component.LEFT_ALIGNMENT);
-    btnFiltrar.setAlignmentX(Component.LEFT_ALIGNMENT);
+    btnFiltrar.setAlignmentX(Component.CENTER_ALIGNMENT);
+    
+    JButton[] botones = {
+    btnFiltrar,
+    btnAbarrotes,
+    btnLacteos,
+    btnBebidas,
+    btnPanaderia,
+    btnLimpieza,
+    btnCarniceria,
+    btnFrutas_Y_Verduras
+};
+
+for (JButton boton : botones) {
+    boton.setPreferredSize(new Dimension(150, 40));
+    boton.setMaximumSize(new Dimension(150, 40));
+    boton.setMinimumSize(new Dimension(150, 40));
+    boton.setAlignmentX(Component.LEFT_ALIGNMENT);
+}
 
     panel.add(titulo);
     panel.add(Box.createVerticalStrut(20));
@@ -126,8 +160,13 @@ public class VistaProductos extends JPanel {
     panel.add(lblHasta);
     panel.add(precioMax);
     panel.add(Box.createVerticalStrut(15));
-    panel.add(btnFiltrar);
-    return panel;
+
+    for (JButton boton : botones) {
+        panel.add(boton);
+        panel.add(Box.createVerticalStrut(10));
+}
+
+return panel;
 }
         
     private void renderizarLista(List<Producto> lista) {
