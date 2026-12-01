@@ -42,7 +42,9 @@ public class GestorArchivo {
                         p.getPrecio() + separador +
                         (p.getStock() + p.getReservado()) + separador +
                         p.getCategoria().name() + separador +
-                        (p.getRutaImagen() != null ? p.getRutaImagen() : "");
+                        (p.getRutaImagen() != null ? p.getRutaImagen() : "") + separador +
+                        p.getPrecioBase() + separador +
+                        p.isEnOferta();
                 bw.write(linea);
                 bw.newLine();
             }
@@ -54,7 +56,6 @@ public class GestorArchivo {
     public List<Producto> cargarCatalogo() {
         List<Producto> productos = new ArrayList<>();
         File archivo = new File(rutaArchivo);
-
         if (!archivo.exists()) return productos;
 
         try (BufferedReader br = new BufferedReader(new FileReader(rutaArchivo))) {
@@ -69,8 +70,11 @@ public class GestorArchivo {
                     int stock = Integer.parseInt(p[3].trim());
                     Categorias categoria = Categorias.valueOf(p[4].trim().toUpperCase());
                     String rutaImg = (p.length > 5) ? p[5].trim() : "";
-                    
-                    productos.add(new Producto(id, nombre, precio, stock, categoria, rutaImg));
+                    double precioBase = (p.length > 6 && !p[6].trim().isEmpty())
+                            ? Double.parseDouble(p[6].trim()) : precio;
+                    boolean enOferta = (p.length > 7) && Boolean.parseBoolean(p[7].trim());
+
+                    productos.add(new Producto(id, nombre, precio, precioBase, enOferta, stock, categoria, rutaImg));
                 }
             }
         } catch (IOException | NumberFormatException e) {
@@ -155,6 +159,9 @@ public class GestorArchivo {
         try (BufferedWriter bw = new BufferedWriter(new FileWriter(rutaArchivo))) {
             for (Compra compra : compras) {
                 StringBuilder linea = new StringBuilder();
+                String modLimpia = compra.getModalidadEntrega().replace("|", " ").replace(";", ",");
+                String dirLimpia = compra.getDireccionEntrega().replace("|", " ").replace(";", ",");
+                String cupLimpio = compra.getCodigoCupon().replace("|", " ").replace(";", ",");
 
                 linea.append(compra.getidCompra()).append("|")
                     .append(compra.getRunCliente()).append("|")
@@ -162,17 +169,20 @@ public class GestorArchivo {
                     .append(compra.getFecha()).append("|")
                     .append(compra.getSubtotal()).append("|")
                     .append(compra.getIva()).append("|")
-                    .append(compra.getTotal()).append("|");
+                    .append(compra.getTotal()).append("|")
+                    .append("META:").append(modLimpia).append(";")
+                    .append(dirLimpia).append(";")
+                    .append(compra.getCostoEnvio()).append(";")
+                    .append(cupLimpio).append(";")
+                    .append(compra.getMontoDescuento());
 
-                boolean primero = true;
                 for (DetalleCompra detalle : compra.getDetalles()) {
-                    if (!primero) linea.append("|");
-                    linea.append(detalle.getIdProducto()).append(",")
+                    linea.append("|")
+                        .append(detalle.getIdProducto()).append(",")
                         .append(detalle.getNombreProducto()).append(",")
                         .append(detalle.getCantidad()).append(",")
                         .append(detalle.getPrecioUnitario()).append(",")
                         .append(detalle.getSubtotal());
-                    primero = false;
                 }
 
                 bw.write(linea.toString());
@@ -186,7 +196,6 @@ public class GestorArchivo {
     public List<Compra> cargarCompras() {
         List<Compra> compras = new ArrayList<>();
         File archivo = new File(rutaArchivo);
-
         if (!archivo.exists()) return compras;
 
         try (BufferedReader br = new BufferedReader(new FileReader(rutaArchivo))) {
@@ -194,7 +203,7 @@ public class GestorArchivo {
             while ((linea = br.readLine()) != null) {
                 if (linea.trim().isEmpty()) continue;
                 String[] p = linea.split("\\|", -1);
-                if (p.length < 8) continue; //si no tiene totales y al menos 1 producto, saltar
+                if (p.length < 8) continue;
 
                 int idCompra = Integer.parseInt(p[0].trim());
                 String run = p[1].trim();
@@ -204,10 +213,27 @@ public class GestorArchivo {
                 double iva = Double.parseDouble(p[5]);
                 double total = Double.parseDouble(p[6]);
 
+                String modalidad = "Retiro en tienda";
+                String direccion = "";
+                double costoEnvio = 0.0;
+                String codigoCupon = "";
+                double montoDescuento = 0.0;
+
                 List<DetalleCompra> detalles = new ArrayList<>();
 
                 for (int i = 7; i < p.length; i++) {
                     if (p[i].isEmpty()) continue;
+                    if (p[i].startsWith("META:")) {
+                        String[] meta = p[i].substring(5).split(";", -1);
+                        if (meta.length >= 5) {
+                            modalidad = meta[0];
+                            direccion = meta[1];
+                            costoEnvio = Double.parseDouble(meta[2]);
+                            codigoCupon = meta[3];
+                            montoDescuento = Double.parseDouble(meta[4]);
+                        }
+                        continue;
+                    }
                     String[] d = p[i].split(",", -1);
                     if (d.length != 5) continue;
 
@@ -220,14 +246,14 @@ public class GestorArchivo {
                     ));
                 }
 
-                compras.add(new Compra(idCompra, run, nombre, fecha, subtotal, iva, total, detalles));
+                compras.add(new Compra(idCompra, run, nombre, fecha, subtotal, iva, total, detalles,
+                        codigoCupon, montoDescuento, modalidad, direccion, costoEnvio));
             }
         } catch (IOException | NumberFormatException e) {
             System.err.println("Error al cargar compras: " + e.getMessage());
         }
         return compras;
     }
-
     // --- LISTA DE DESEOS ---
     public void guardarDeseos(java.util.Map<String, List<Integer>> deseosPorCliente) {
         try (BufferedWriter bw = new BufferedWriter(new FileWriter(rutaArchivo))) {

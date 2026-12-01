@@ -82,4 +82,10 @@ public class Pedido {
         return true;
     }
 
+    public void setEstadoDirecto(EstadoPedido nuevoEstado) {
+        if (nuevoEstado != null) {
+            this.estado = nuevoEstado;
+        }
+    }
+
 }

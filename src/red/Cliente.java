@@ -22,6 +22,10 @@ public class Cliente {
     private Consumer<String> alCambiarConexion;
     private BiConsumer<String, String> mostradorAvisos = Cliente::avisoPorDefecto;
 
+    private BiConsumer<Integer, String> alCambiarEstadoPedido;
+    private Consumer<Long> alCambiarTiempoReserva;
+    private volatile long tiempoReservaMs = 15 * 60_000L;
+
     public Cliente(String host, int puerto) {
         this.host = host;
         this.puerto = puerto;
@@ -34,6 +38,10 @@ public class Cliente {
     public void setAlRecibirRespuestaIA(Consumer<String> notificador) { this.alRecibirRespuestaIA = notificador; }
     public void setAlCambiarConexion(Consumer<String> listener) { this.alCambiarConexion = listener; }
     public void setMostradorAvisos(BiConsumer<String, String> mostrador) { this.mostradorAvisos = mostrador; }
+
+    public void setAlCambiarEstadoPedido(BiConsumer<Integer, String> listener) { this.alCambiarEstadoPedido = listener; }
+    public void setAlCambiarTiempoReserva(Consumer<Long> listener) { this.alCambiarTiempoReserva = listener; }
+    public long getTiempoReservaMs() { return tiempoReservaMs; }
 
     public boolean estaConectado() { return conectado; }
 
@@ -114,7 +122,40 @@ public class Cliente {
                     mostradorAvisos.accept("No se pudo agregar", motivo);
                 });
 
-            } else if (texto.startsWith("ALERTA_CARRITO:")) {
+            } else if (texto.startsWith(Protocolo.OFERTA)) {
+                String[] partes = texto.substring(Protocolo.OFERTA.length()).split(":", 2);
+                double pBase = Double.parseDouble(partes[0]);
+                boolean enOferta = partes.length > 1 && Boolean.parseBoolean(partes[1]);
+                enEdt(() -> {
+                    Producto p = Inventario.getInstancia().buscarProducto(idProd);
+                    if (p != null) {
+                        p.setEstadoOferta(pBase, enOferta);
+                        refrescarVistas();
+                    }
+                });
+
+            } else if (texto.startsWith(Protocolo.ESTADO_PEDIDO)) {
+                String nuevoEstadoStr = texto.substring(Protocolo.ESTADO_PEDIDO.length()).trim();
+                enEdt(() -> {
+                    try {
+                        modelo.EstadoPedido est = modelo.EstadoPedido.valueOf(nuevoEstadoStr);
+                        modelo.GestorPedidos.getInstancia().actualizarEstadoDesdeServidor(idProd, est);
+                    } catch (IllegalArgumentException ignored) {}
+                    if (alCambiarEstadoPedido != null) {
+                        alCambiarEstadoPedido.accept(idProd, nuevoEstadoStr);
+                    }
+                    mostradorAvisos.accept("Estado de Pedido",
+                            "El pedido N° " + idProd + " cambió su estado a: " + nuevoEstadoStr.replace("_", " "));
+                });
+
+            } else if (texto.startsWith(Protocolo.CONFIG_RESERVA)) {
+                long ms = Long.parseLong(texto.substring(Protocolo.CONFIG_RESERVA.length()).trim());
+                tiempoReservaMs = ms;
+                if (alCambiarTiempoReserva != null) {
+                    enEdt(() -> alCambiarTiempoReserva.accept(ms));
+                }
+            
+            }else if (texto.startsWith("ALERTA_CARRITO:")) {
                 String mensaje = texto.substring(15);
                 enEdt(() -> mostradorAvisos.accept("Aviso de Inactividad", mensaje));
 

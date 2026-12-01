@@ -122,11 +122,27 @@ public class GestorPedidos {
             }
         }
         boolean cancelado = pedido.marcarComoCancelado();
-        if (cancelado){
-            //gestorPedidos.guardarPedidos(pedidos);
+        if (cancelado) {
+            gestorPedidos.guardarPedidos(pedidos);
         }
-
         return cancelado;
+    }
+
+    public synchronized void registrarPedidoExterno(Pedido pedido) {
+        if (pedido == null) return;
+        if (buscarPedido(pedido.getNumeroPedido()) == null) {
+            pedidos.add(pedido);
+            actualizarSiguienteNumero();
+            gestorPedidos.guardarPedidos(pedidos);
+        }
+    }
+
+    public synchronized void actualizarEstadoDesdeServidor(int numeroPedido, EstadoPedido nuevoEstado) {
+        Pedido pedido = buscarPedido(numeroPedido);
+        if (pedido != null && nuevoEstado != null) {
+            pedido.setEstadoDirecto(nuevoEstado);
+            gestorPedidos.guardarPedidos(pedidos);
+        }
     }
 
     public Pedido obtenerUltimoPedidoPorCliente(String idCliente){

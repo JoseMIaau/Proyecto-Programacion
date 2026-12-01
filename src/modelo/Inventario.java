@@ -490,12 +490,15 @@ public class Inventario {
      */
     
     public synchronized boolean procesarCompra(String run, String nombre, Cupon cupon) {
+        return procesarCompra(run, nombre, cupon, new Despacho());
+    }
+
+    public synchronized boolean procesarCompra(String run, String nombre, Cupon cupon, Despacho despacho) {
         Carrito c = getCarritoActual();
         if (c.estaVacio()) return false;
 
         run = run == null ? "" : run.trim().toUpperCase();
         nombre = nombre == null ? "" : nombre.trim();
-
         if (run.isEmpty() || nombre.isEmpty()) return false;
 
         ClienteRegistrado cliente = clientesRegistrados.get(run);
@@ -510,42 +513,50 @@ public class Inventario {
         List<DetalleCompra> detalles = new ArrayList<>();
         for (ItemCarrito item : c.getItems()) {
             detalles.add(new DetalleCompra(
-                item.getProducto().getId(), 
-                item.getProducto().getNombre(), 
-                item.getCantidad(), 
-                item.getProducto().getPrecio(), 
+                item.getProducto().getId(),
+                item.getProducto().getNombre(),
+                item.getCantidad(),
+                item.getProducto().getPrecio(),
                 item.getSubtotal()
             ));
         }
-    
+
         String fecha = LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss"));
         int nuevoIdCompra = historialCompras.size() + 1;
-        
-        
-        double subtotal = calcularSubtotal();
-        //cambios para aplicar el cupon en el historial e internamente
+
+        double subtotal = calcularSubtotalProductos();
         double descuento = 0.0;
+        String codigoCupon = "";
 
         if (cupon != null) {
             if (!cupon.esValido()) {
                 return false;
             }
-
             descuento = cupon.calcularDescuento(subtotal);
+            codigoCupon = cupon.getCodigo();
         }
 
-        double subtotalFinal = subtotal - descuento;
-        double ivaFinal = subtotalFinal * 0.19;
-        double totalFinal = subtotalFinal + ivaFinal;
-    
+        double costoEnvio = (despacho != null) ? despacho.getCostoEnvio() : 0.0;
+        String modalidad = (despacho != null) ? despacho.getModalidadTexto() : "Retiro en tienda";
+        String direccion = (despacho != null && !despacho.esRetiroEnTienda() && despacho.getDireccion() != null)
+                ? despacho.getDireccion().toString() : "";
+
+        double baseImponible = Math.max(0.0, subtotal - descuento) + costoEnvio;
+        double ivaFinal = baseImponible * 0.19;
+        double totalFinal = baseImponible + ivaFinal;
+
         if (cupon != null && !registrarUsoCupon(cupon.getCodigo())) {
-        return false;
+            return false;
         }
 
-        Compra compra = new Compra(nuevoIdCompra,run,nombre,fecha,subtotalFinal,ivaFinal,totalFinal,detalles);
-        
+        Compra compra = new Compra(
+                nuevoIdCompra, run, nombre, fecha,
+                subtotal, ivaFinal, totalFinal, detalles,
+                codigoCupon, descuento, modalidad, direccion, costoEnvio
+        );
+
         Pedido pedido = GestorPedidos.getInstancia().crearPedido(compra, idClienteActual);
-        if (pedido == null){
+        if (pedido == null) {
             return false;
         }
         ultimoPedidoCreado = pedido;
@@ -553,10 +564,27 @@ public class Inventario {
         gestorCompras.guardarCompras(historialCompras);
 
         gestorArchivo.guardarCatalogo(productos);
-        c.limpiar(); 
-        if (!tieneClienteDeseosIdentificado()) identificarClienteDeseos(run); //para que no vuelva a poner si ya compro
+        c.limpiar();
+        if (!tieneClienteDeseosIdentificado()) identificarClienteDeseos(run);
         return true;
     }
+
+    public synchronized void registrarCompraExterna(Compra compra) {
+        if (compra == null) return;
+        for (Compra c : historialCompras) {
+            if (c.getidCompra() == compra.getidCompra() && c.getFecha().equals(compra.getFecha())) {
+                return;
+            }
+        }
+        if (!compra.getRunCliente().isEmpty() && !clientesRegistrados.containsKey(compra.getRunCliente())) {
+            clientesRegistrados.put(compra.getRunCliente(), new ClienteRegistrado(compra.getRunCliente(), compra.getNombreCliente()));
+            gestorClientes.guardarClientes(clientesRegistrados.values());
+        }
+        historialCompras.add(compra);
+        gestorCompras.guardarCompras(historialCompras);
+    }
+
+
 
     public Pedido getUltimoPedidoCreado(){
         return ultimoPedidoCreado;
@@ -881,5 +909,59 @@ public class Inventario {
         double baseImponible = calcularSubtotalProductos() + costoEnvio;
         double iva = calcularIVAConEnvio(costoEnvio);
         return baseImponible + iva;
+    }
+
+// --- OFERTAS TEMPORALES ---
+    public synchronized boolean aplicarOfertaProducto(int idProducto, double precioOferta) {
+        Producto p = buscarProducto(idProducto);
+        if (p == null || precioOferta < 0 || precioOferta >= p.getPrecioBase()) {
+            return false;
+        }
+        p.aplicarOferta(precioOferta);
+        gestorArchivo.guardarCatalogo(productos);
+        return true;
+    }
+
+    public synchronized boolean quitarOfertaProducto(int idProducto) {
+        Producto p = buscarProducto(idProducto);
+        if (p == null || !p.isEnOferta()) {
+            return false;
+        }
+        p.quitarOferta();
+        gestorArchivo.guardarCatalogo(productos);
+        return true;
+    }
+
+    public synchronized int aplicarOfertaCategoria(Categorias categoria, double porcentajeDescuento) {
+        if (categoria == null || porcentajeDescuento <= 0 || porcentajeDescuento >= 100) {
+            return 0;
+        }
+        int afectados = 0;
+        for (Producto p : productos) {
+            if (p.getCategoria() == categoria) {
+                double precioOferta = Math.round(p.getPrecioBase() * (1.0 - porcentajeDescuento / 100.0));
+                p.aplicarOferta(precioOferta);
+                afectados++;
+            }
+        }
+        if (afectados > 0) {
+            gestorArchivo.guardarCatalogo(productos);
+        }
+        return afectados;
+    }
+
+    public synchronized int quitarOfertasCategoria(Categorias categoria) {
+        if (categoria == null) return 0;
+        int afectados = 0;
+        for (Producto p : productos) {
+            if (p.getCategoria() == categoria && p.isEnOferta()) {
+                p.quitarOferta();
+                afectados++;
+            }
+        }
+        if (afectados > 0) {
+            gestorArchivo.guardarCatalogo(productos);
+        }
+        return afectados;
     }
 }

@@ -33,9 +33,28 @@ public class Servidor {
         this.frameAdmin = frameAdmin;
     }
 
+    public long getTiempoExpiracionMs() {
+        return tiempoExpiracionMs;
+    }
+
     public void configurarReserva(long expiracionMs, long avisoAntesMs) {
         this.tiempoExpiracionMs = expiracionMs;
         this.avisoAntesMs = Math.min(avisoAntesMs, expiracionMs);
+        difundir(Protocolo.createJsonData(0, Protocolo.CONFIG_RESERVA + expiracionMs));
+    }
+
+    public int contarClientesEsperando(int idProducto) {
+        int total = 0;
+        for (ManejadorCliente c : clientes) {
+            if (c.deseaProducto(idProducto)) {
+                total++;
+            }
+        }
+        return total;
+    }
+
+    public void notificarEstadoPedido(int numeroPedido, String nuevoEstado) {
+        difundir(Protocolo.createJsonData(numeroPedido, Protocolo.ESTADO_PEDIDO + nuevoEstado));
     }
 
     public void iniciar() {
@@ -149,9 +168,12 @@ public class Servidor {
         }
     }
 
-    public void publicarCambioProducto(int id, String nombre, int stockAntiguo, int stockNuevo,
-                                        double precioAntiguo, double precioNuevo) {
+    public void publicarCambioProducto(int id, String nombre, int stockAntiguo, int stockNuevo, double precioAntiguo, double precioNuevo) {
         difundir(Protocolo.createJsonData(id, Protocolo.STOCK + stockNuevo));
+        Producto p = Inventario.getInstancia().buscarProducto(id);
+        if (p != null) {
+            difundir(Protocolo.createJsonData(id, Protocolo.OFERTA + p.getPrecioBase() + ":" + p.isEnOferta()));
+        }
         if (precioNuevo != precioAntiguo) {
             difundir(Protocolo.createJsonData(id, Protocolo.PRECIO + precioNuevo));
         }
@@ -222,11 +244,11 @@ public class Servidor {
             } else {
                 for (Producto p : productos) {
                     sb.append("- ID:").append(p.getId())
-                      .append(" | Nombre: ").append(p.getNombre())
-                      .append(" | Categoría: ").append(p.getCategoria().name().replace("_", " "))
-                      .append(" | Precio: $").append((int) p.getPrecio())
-                      .append(" | Stock disponible: ").append(p.getStock())
-                      .append("\n");
+                    .append(" | Nombre: ").append(p.getNombre())
+                    .append(" | Categoría: ").append(p.getCategoria().name().replace("_", " "))
+                    .append(" | Precio: $").append((int) p.getPrecio())
+                    .append(" | Stock disponible: ").append(p.getStock())
+                    .append("\n");
                 }
             }
             return sb.toString();
@@ -262,6 +284,13 @@ public class Servidor {
             try {
                 in = new BufferedReader(new InputStreamReader(socket.getInputStream(), "UTF-8"));
                 out = new PrintWriter(new OutputStreamWriter(socket.getOutputStream(), "UTF-8"), true);
+                enviar(Protocolo.createJsonData(0, Protocolo.CONFIG_RESERVA + tiempoExpiracionMs));
+                for (Producto prod : Inventario.getInstancia().leerProductos()) {
+                    if (prod.isEnOferta()) {
+                        enviar(Protocolo.createJsonData(prod.getId(), Protocolo.OFERTA + prod.getPrecioBase() + ":true"));
+                        enviar(Protocolo.createJsonData(prod.getId(), Protocolo.PRECIO + prod.getPrecio()));
+                    }
+                }
 
                 String line;
                 while ((line = in.readLine()) != null) {
@@ -295,8 +324,10 @@ public class Servidor {
                 if (texto.startsWith(Protocolo.AGREGAR_DESEO)) {
                     agregarListaDeseos(numero);
                     System.out.println("[SERVIDOR] " + idCliente + " suscrito a producto ID: " + numero);
-
-                } else if (texto.startsWith(Protocolo.CONSULTA_IA)) {
+                    refrescarAdmin();
+                } else if (texto.startsWith(Protocolo.PEDIDO_NUEVO)) {
+                    registrarPedidoDesdeCliente(texto.substring(Protocolo.PEDIDO_NUEVO.length()));
+                }else if (texto.startsWith(Protocolo.CONSULTA_IA)) {
                     renovarReserva();
                     String pregunta = texto.substring(Protocolo.CONSULTA_IA.length());
                     System.out.println("[SERVIDOR] " + idCliente + " pregunta a IA: " + pregunta);
@@ -418,5 +449,54 @@ public class Servidor {
             PrintWriter w = out;
             if (w != null) w.println(msg);
         }
+
+        private void registrarPedidoDesdeCliente(String payload) {
+            try {
+                // Formato: numPedido|idCompra|run|nombre|fecha|sub|iva|total|modalidad|direccion|envio|cupon|desc|idProd,nom,cant,pu,sub;...
+                String[] p = payload.split("\\|", -1);
+                if (p.length < 14) return;
+
+                int numPedido = Integer.parseInt(p[0]);
+                int idCompra = Integer.parseInt(p[1]);
+                String run = p[2];
+                String nombre = p[3];
+                String fecha = p[4];
+                double sub = Double.parseDouble(p[5]);
+                double iva = Double.parseDouble(p[6]);
+                double total = Double.parseDouble(p[7]);
+                String modalidad = p[8];
+                String direccion = p[9];
+                double envio = Double.parseDouble(p[10]);
+                String cupon = p[11];
+                double desc = Double.parseDouble(p[12]);
+
+                List<modelo.DetalleCompra> detalles = new ArrayList<>();
+                if (!p[13].isEmpty()) {
+                    for (String itemStr : p[13].split(";")) {
+                        if (itemStr.isEmpty()) continue;
+                        String[] d = itemStr.split(",", -1);
+                        if (d.length == 5) {
+                            detalles.add(new modelo.DetalleCompra(
+                                    Integer.parseInt(d[0]), d[1],
+                                    Double.parseDouble(d[2]), Double.parseDouble(d[3]), Double.parseDouble(d[4])
+                            ));
+                        }
+                    }
+                }
+
+                modelo.Compra compra = new modelo.Compra(
+                        idCompra, run, nombre, fecha, sub, iva, total, detalles,
+                        cupon, desc, modalidad, direccion, envio
+                );
+                Inventario.getInstancia().registrarCompraExterna(compra);
+                modelo.Pedido pedido = new modelo.Pedido(numPedido, compra, idCliente);
+                modelo.GestorPedidos.getInstancia().registrarPedidoExterno(pedido);
+                System.out.println("[SERVIDOR] Pedido N° " + numPedido + " registrado para " + idCliente);
+            } catch (Exception ex) {
+                System.err.println("[SERVIDOR] Error al registrar pedido externo: " + ex.getMessage());
+            }
+        }
     }
+
+    
 }

@@ -16,6 +16,10 @@ public class Protocolo {
     public static final String RESPUESTA_IA = "RESPUESTA_IA:";   // servidor -> cliente: respuesta del asistente IA
     public static final String ERROR_IA = "ERROR_IA:";           // servidor -> cliente: error del asistente IA
     public static final String LIMPIAR_IA = "LIMPIAR_IA";        // cliente -> servidor: reinicia historial IA
+    public static final String PEDIDO_NUEVO = "PEDIDO_NUEVO:";     // cliente -> servidor: registra pedido/compra
+    public static final String ESTADO_PEDIDO = "ESTADO_PEDIDO:";   // servidor -> cliente: cambio estado pedido
+    public static final String CONFIG_RESERVA = "CONFIG_RESERVA:"; // servidor -> cliente: tiempo expiracion ms
+    public static final String OFERTA = "OFERTA:";                 // servidor -> cliente: "<precioBase>:<enOferta>"
     public static String createJsonMessage(String content) {
         return "{\"type\": \"message\", \"content\": \"" + escapeJson(content) + "\"}";
     }
